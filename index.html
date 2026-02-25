@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Code Analyzer Pro</title>
+    <!-- CodeMirror for a really cool code editor feel -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+    <!-- Google Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Fira+Code:wght@400;500&display=swap"
+        rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-dark: #0f111a;
+            --panel-bg: rgba(255, 255, 255, 0.05);
+            --accent: #00ffcc;
+            --accent-glow: rgba(0, 255, 204, 0.4);
+            --error-red: #ff4d4d;
+            --warning-yellow: #fad02c;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image:
+                radial-gradient(circle at 10% 20%, rgba(0, 255, 204, 0.05) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(138, 43, 226, 0.05) 0%, transparent 20%);
+        }
+
+        header {
+            padding: 1.5rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(15, 17, 26, 0.8);
+            backdrop-filter: blur(10px);
+            z-index: 10;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .logo-icon {
+            width: 30px;
+            height: 30px;
+            background: var(--accent);
+            border-radius: 8px;
+            box-shadow: 0 0 15px var(--accent-glow);
+        }
+
+        .lang-select {
+            background: var(--panel-bg);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            outline: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .lang-select:hover,
+        .lang-select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 10px var(--accent-glow);
+        }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            padding: 2rem;
+            gap: 2rem;
+            max-height: calc(100vh - 80px);
+        }
+
+        .editor-section,
+        .results-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--panel-bg);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .results-section {
+            background: transparent;
+            box-shadow: none;
+            border: none;
+            gap: 1.5rem;
+        }
+
+        .analysis-panel,
+        .terminal-panel {
+            background: var(--panel-bg);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .analysis-panel {
+            flex: 2;
+        }
+
+        .terminal-panel {
+            flex: 1;
+            background: #000;
+        }
+
+        .panel-header {
+            padding: 1rem 1.5rem;
+            background: rgba(0, 0, 0, 0.2);
+            font-weight: 600;
+            font-size: 1.1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-badge {
+            font-size: 0.8rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+
+        .status-dot.scanning {
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent);
+            animation: pulse 1s infinite alternate;
+        }
+
+        .run-btn {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 0.4rem 1rem;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .run-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px var(--accent-glow);
+        }
+
+        .CodeMirror {
+            flex: 1;
+            font-family: 'Fira Code', monospace;
+            font-size: 15px;
+            background: transparent !important;
+            padding: 1rem;
+        }
+
+        .results-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .no-issues {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--accent);
+            text-align: center;
+            opacity: 0.8;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        .no-issues svg {
+            width: 60px;
+            height: 60px;
+            margin-bottom: 1rem;
+            filter: drop-shadow(0 0 10px var(--accent-glow));
+        }
+
+        .issue-card {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            padding: 1.2rem;
+            border-left: 4px solid var(--text-muted);
+            animation: slideIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        .issue-card.error {
+            border-left-color: var(--error-red);
+        }
+
+        .issue-card.warning {
+            border-left-color: var(--warning-yellow);
+        }
+
+        .issue-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.8rem;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+        }
+
+        .issue-type {
+            font-weight: 600;
+        }
+
+        .issue-card.error .issue-type {
+            color: var(--error-red);
+        }
+
+        .issue-card.warning .issue-type {
+            color: var(--warning-yellow);
+        }
+
+        .issue-line {
+            color: var(--text-muted);
+        }
+
+        .issue-message {
+            font-size: 1rem;
+            line-height: 1.5;
+            margin-bottom: 1rem;
+        }
+
+        .fix-suggestion {
+            background: rgba(0, 255, 204, 0.05);
+            padding: 0.8rem;
+            border-radius: 8px;
+            border: 1px dashed rgba(0, 255, 204, 0.3);
+            font-size: 0.9rem;
+        }
+
+        .fix-title {
+            color: var(--accent);
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+        }
+
+        #terminalOutput {
+            flex: 1;
+            padding: 1rem;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+            color: #a9dc76;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 0.5;
+                transform: scale(0.9);
+            }
+
+            100% {
+                opacity: 1;
+                transform: scale(1.1);
+            }
+        }
+
+        @keyframes slideIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 0.8;
+            }
+        }
+
+        /* Syntax Highlighting overrides for Dracular theme to fit our bg */
+        .cm-s-dracula.CodeMirror {
+            background-color: transparent !important;
+        }
+
+        .CodeMirror-gutters {
+            background-color: rgba(0, 0, 0, 0.2) !important;
+            border-right: none !important;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">
+            <div class="logo-icon"></div>
+            AnalyzerPro
+        </div>
+        <select class="lang-select" id="languageSelector">
+            <option value="python">Language: Python</option>
+            <option value="java">Language: Java</option>
+            <option value="cpp">Language: C++</option>
+            <option value="c">Language: C</option>
+        </select>
+    </header>
+
+    <main class="main-container">
+        <section class="editor-section">
+            <div class="panel-header">
+                <div>📝 Code Editor</div>
+                <div style="display: flex; gap: 1rem; align-items: center;">
+                    <div class="status-badge" id="scanStatus">
+                        <div class="status-dot" id="statusDot"></div>
+                        <span id="statusText">Idle</span>
+                    </div>
+                    <button class="run-btn" id="runBtn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                        Run Code
+                    </button>
+                </div>
+            </div>
+            <textarea id="codeEditor">def my_function(item, data=[]):
+    """Missing docstrings, mutable args..."""
+    try:
+        x = 10 / 0
+    except:
+        print("Error happened")
+    
+    unused_var = 5
+    
+print("Hello World!")
+my_function(1)</textarea>
+        </section>
+
+        <section class="results-section">
+            <div class="analysis-panel">
+                <div class="panel-header">
+                    🔍 Live Analysis
+                    <span id="issueCount" style="color: var(--text-muted); font-size: 0.9rem;">0 Issues</span>
+                </div>
+                <div class="results-content" id="resultsContent">
+                    <!-- Cards will be populated here -->
+                </div>
+            </div>
+
+            <div class="terminal-panel">
+                <div class="panel-header"
+                    style="background: #111; font-family: 'Fira Code', monospace; font-size: 0.9rem;">
+                    >_ Terminal Output
+                </div>
+                <div id="terminalOutput">Run your code to see the output here...</div>
+            </div>
+        </section>
+    </main>
+
+    <!-- CodeMirror JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/clike/clike.min.js"></script>
+
+    <script>
+        // Use an IIFE or normal script blocks without worrying about python template literals
+        const editor = CodeMirror.fromTextArea(document.getElementById("codeEditor"), {
+            mode: "python",
+            theme: "dracula",
+            lineNumbers: true,
+            indentUnit: 4,
+            matchBrackets: true
+        });
+
+        // Elements
+        const resultsContent = document.getElementById("resultsContent");
+        const statusDot = document.getElementById("statusDot");
+        const statusText = document.getElementById("statusText");
+        const issueCountText = document.getElementById("issueCount");
+        const languageSelector = document.getElementById("languageSelector");
+        const runBtn = document.getElementById("runBtn");
+        const terminalOutput = document.getElementById("terminalOutput");
+
+        // Handle Language Change
+        languageSelector.addEventListener('change', (e) => {
+            let mode = 'python';
+            if (e.target.value === 'java') mode = 'text/x-java';
+            if (e.target.value === 'c' || e.target.value === 'cpp') mode = 'text/x-c++src';
+            editor.setOption("mode", mode);
+
+            // Set some default bad code for demo purposes
+            if (e.target.value === 'java') {
+                editor.setValue(`public class Main {
+    public static void main(String[] args) {
+        String a = "test";
+        if(a == "test") {
+            System.out.println("Hello");
+        }
+    }
+}`);
+            } else if (e.target.value === 'python') {
+                editor.setValue(`def bad_func(lst=[]):
+    try:
+        x = 1
+    except:
+        pass
+
+print("Hello from Python!")`);
+            } else {
+                editor.setValue(`#include <stdio.h>
+int main() {
+    char buf[10];
+    gets(buf);
+    printf("Hello from C\\n");
+    return 0;
+}`);
+            }
+            analyzeCode();
+        });
+
+        // Run Code execution logic
+        runBtn.addEventListener('click', async () => {
+            runBtn.innerHTML = "Running...";
+            terminalOutput.innerHTML = "<span style='color: #888;'>Executing code...</span>";
+            const code = editor.getValue();
+            const language = languageSelector.value;
+
+            try {
+                const response = await fetch('/run', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code, language })
+                });
+
+                const data = await response.json();
+
+                let outHtml = "";
+                if (data.error && data.error.trim() !== '') {
+                    outHtml += "<span style='color: var(--error-red);'>" + escapeHTML(data.error) + "</span>\\n";
+                }
+                if (data.output && data.output.trim() !== '') {
+                    outHtml += "<span>" + escapeHTML(data.output) + "</span>";
+                }
+                if (outHtml === "") {
+                    outHtml = "<span style='color: #888;'>(Program exited with no output)</span>";
+                }
+
+                terminalOutput.innerHTML = outHtml;
+            } catch (error) {
+                terminalOutput.innerHTML = "<span style='color: var(--error-red);'>Failed to connect to execution server.</span>";
+            }
+
+            runBtn.innerHTML = "<svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polygon points='5 3 19 12 5 21 5 3'></polygon></svg> Run Code";
+        });
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g,
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                })[tag] || tag
+            );
+        }
+
+        // Analyze logic
+        let debounceTimer;
+
+        editor.on("change", () => {
+            clearTimeout(debounceTimer);
+            statusDot.classList.remove('scanning');
+            statusText.innerText = "Typing...";
+
+            debounceTimer = setTimeout(() => {
+                analyzeCode();
+            }, 600);
+        });
+
+        async function analyzeCode() {
+            const code = editor.getValue();
+            const language = languageSelector.value;
+
+            statusDot.classList.add('scanning');
+            statusText.innerText = "Analyzing...";
+
+            try {
+                const response = await fetch('/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code, language })
+                });
+
+                const data = await response.json();
+                renderIssues(data.issues || []);
+            } catch (error) {
+                console.error("Analysis Failed:", error);
+                resultsContent.innerHTML = "<div class='issue-card error'><div class='issue-message'>Server disconnected.</div></div>";
+            }
+
+            statusDot.classList.remove('scanning');
+            statusText.innerText = "Idle";
+        }
+
+        function renderIssues(issues) {
+            resultsContent.innerHTML = '';
+
+            if (issues.length === 0) {
+                issueCountText.innerText = "0 Issues";
+                issueCountText.style.color = "var(--accent)";
+                resultsContent.innerHTML =
+                    "<div class='no-issues'>" +
+                    "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>" +
+                    "<path d='M22 11.08V12a10 10 0 1 1-5.93-9.14'></path>" +
+                    "<polyline points='22 4 12 14.01 9 11.01'></polyline>" +
+                    "</svg>" +
+                    "<h2>Clean Code!</h2>" +
+                    "<p>No vulnerabilities or warnings found.</p>" +
+                    "</div>";
+                return;
+            }
+
+            const len = issues.length;
+            issueCountText.innerText = len + " Issue" + (len > 1 ? 's' : '');
+            issueCountText.style.color = "var(--error-red)";
+
+            issues.forEach((issue, index) => {
+                const isError = issue.type.toLowerCase() === 'error';
+                const typeClass = isError ? 'error' : 'warning';
+
+                const card = document.createElement('div');
+                card.className = "issue-card " + typeClass;
+                card.style.animationDelay = (index * 0.1) + "s";
+
+                let suggestionHtml = '';
+                if (issue.suggestion) {
+                    suggestionHtml =
+                        "<div class='fix-suggestion'>" +
+                        "<div class='fix-title'>💡 Suggested Fix</div>" +
+                        issue.suggestion +
+                        "</div>";
+                }
+
+                card.innerHTML =
+                    "<div class='issue-header'>" +
+                    "<span class='issue-type'>[" + issue.code + "] " + issue.type + "</span>" +
+                    "<span class='issue-line'>Line: " + issue.line + "</span>" +
+                    "</div>" +
+                    "<div class='issue-message'>" + issue.message + "</div>" +
+                    suggestionHtml;
+
+                resultsContent.appendChild(card);
+            });
+        }
+
+        // Initial scan
+        analyzeCode();
+    </script>
+</body>
+
+</html>
