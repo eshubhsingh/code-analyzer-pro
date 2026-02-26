@@ -14,7 +14,7 @@ CORS(app)
 # --- Security Configurations for Cloud ---
 # 1. Disable code execution by default for public links (True = execution allowed, False = execution banned)
 # If someone finds your server url, they can't run malicious code.
-ALLOW_CODE_EXECUTION = False 
+ALLOW_CODE_EXECUTION = True 
 
 # 2. Timeout lengths (protects server from infinite loops like `while True: pass`)
 EXECUTION_TIMEOUT_SECONDS = 3
